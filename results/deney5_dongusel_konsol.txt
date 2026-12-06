@@ -1,0 +1,66 @@
+---------------- YAPILANDIRMA ----------------
+Süre: 60 sn | Kilit modu: safe (iç içe kilit yok) | Kurtarma: açık
+Tamponlar: A[5] B[5]
+İş parçacıkları (12):
+  P1   üretici          giriş:-   çıkış:A   periyot:100 ms
+  P2   üretici          giriş:-   çıkış:A   periyot:100 ms
+  C1   tüketici+üretici giriş:A   çıkış:B   periyot:10 ms
+  C2   tüketici+üretici giriş:A   çıkış:B   periyot:10 ms
+  C3   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C4   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C5   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C6   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C7   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C8   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C9   tüketici         giriş:A   çıkış:-   periyot:10 ms
+  C10  tüketici         giriş:A   çıkış:-   periyot:10 ms
+----------------------------------------------
+[     0.028 ms] Simülasyon başladı: 12 iş parçacığı, 60 sn
+[  5005.797 ms] DURUM t=5.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+37 | B 0/5 çekişme+3 | kilitlenme:0
+[ 10010.857 ms] DURUM t=10.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:8 | A 0/5 çekişme+42 | B 0/5 çekişme+14 | kilitlenme:0
+[ 15015.819 ms] DURUM t=15.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:8 | A 0/5 çekişme+30 | B 0/5 çekişme+29 | kilitlenme:0
+[ 20021.086 ms] DURUM t=20.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+52 | B 0/5 çekişme+34 | kilitlenme:0
+[ 25026.051 ms] DURUM t=25.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+21 | B 0/5 çekişme+3 | kilitlenme:0
+[ 30030.982 ms] DURUM t=30.0s | çalışan:0 uyuyan:3 | BLOKE kilit:0 dolu:0 boş:9 | A 0/5 çekişme+21 | B 0/5 çekişme+2 | kilitlenme:0
+[ 35035.779 ms] DURUM t=35.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+45 | B 0/5 çekişme+40 | kilitlenme:0
+[ 40040.799 ms] DURUM t=40.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:8 | A 0/5 çekişme+33 | B 0/5 çekişme+23 | kilitlenme:0
+[ 45046.020 ms] DURUM t=45.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+78 | B 0/5 çekişme+66 | kilitlenme:0
+[ 50051.221 ms] DURUM t=50.1s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:8 | A 0/5 çekişme+10 | B 0/5 çekişme+2 | kilitlenme:0
+[ 55056.415 ms] DURUM t=55.1s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+63 | B 0/5 çekişme+52 | kilitlenme:0
+[ 60023.820 ms] Süre doldu, iş parçacıkları durduruluyor...
+[ 60080.153 ms] Tüm iş parçacıkları sonlandı
+
+==================== PERFORMANS ÖZETİ ====================
+Yapılandırma        : config/deney5_dongusel.cfg
+Ölçüm süresi        : 60.02 s  (12 iş parçacığı, 2 tampon, mod: safe)
+Üretilen öğe        : 6228   (103.8 öğe/s)
+Tüketilen öğe       : 6226   (VERİM: 103.7 öğe/s)
+Uçtan uca verim     : 19.9 öğe/s (saf tüketicilerce sistemden çıkarılan, 1196 öğe)
+Ort. tamponda bekleme (öğe): 0.051 ms
+Kilit edinimi       : 12462, çekişmeli: 740 (%5.94)
+Ort. kilit bekleme  : 0.0015 ms/edinim, 0.024 ms/çekişmeli edinim
+Dolu/boş beklemesi  : 6234 kez, ort. 86.162 ms
+Ort. bekleme / işlem: 43.131 ms (kilit + koşul)
+Bloke süresi oranı  : ort. %74.6 (üretici %0.0, tüketici %89.5)
+Kilitlenme          : 0 olay (0.00 / dakika)
+Kurtarma            : 0 geri alma, 0 kayıp öğe
+CPU kullanımı       : %1.5 (1 çekirdeğe göre; 2 çekirdek -> %0.7), iş parçacığı CPU toplamı 836.5 ms
+
+ID   ROL  YÖN       PER   ÜRETTİ  TÜKETTİ  KİLİT(ms)  KOŞUL(ms)  BLOKE%  İPTAL
+P1   P    >A        100      599        0        0.7        0.0     0.0      0
+P2   P    >A        100      599        0        1.8        0.0     0.0      0
+C1   C>P  A>B        10     1282     1282        6.2    47030.4    78.4      0
+C2   C>P  A>B        10     1234     1234        4.1    47513.5    79.2      0
+C3   C>P  B>A        10      366      366        0.8    56311.6    93.8      0
+C4   C>P  B>A        10      339      339        0.9    56585.0    94.3      0
+C5   C>P  B>A        10      362      362        0.6    56350.0    93.9      0
+C6   C>P  B>A        10      491      491        0.8    55044.2    91.7      0
+C7   C>P  B>A        10      578      578        1.4    54160.7    90.2      0
+C8   C>P  B>A        10      378      378        0.8    56190.8    93.6      0
+C9   C    A>         10        0      652        0.0    53429.7    89.0      0
+C10  C    A>         10        0      544        0.1    54519.3    90.8      0
+
+TAMPON   KAP.     GİREN     ÇIKAN      SON  ORT.DOL.   ÇEKİŞME
+A           5      3712      3712        0      0.01       462
+B           5      2516      2514        2      0.00       278
+==========================================================

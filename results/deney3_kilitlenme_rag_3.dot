@@ -1,0 +1,27 @@
+// Kilitlenme #3 - Kaynak Tahsis Grafigi (t=601.5 ms)
+digraph RAG {
+  rankdir=LR;
+  node [fontname="Helvetica"];
+  P1 [shape=circle];
+  P2 [shape=circle];
+  P3 [shape=circle];
+  P4 [shape=circle];
+  C1 [shape=circle, color=red, penwidth=2];
+  C2 [shape=circle, color=red, penwidth=2];
+  C3 [shape=circle];
+  C4 [shape=circle];
+  C5 [shape=circle];
+  buf_A [shape=box, label="A\n1/5"];
+  buf_B [shape=box, label="B\n1/5"];
+  buf_A -> C1 [label="tutuyor"];
+  buf_B -> C2 [label="tutuyor"];
+  P1 -> buf_A [style=dashed, label="kilit istiyor"];
+  P2 -> buf_A [style=dashed, label="kilit istiyor"];
+  P3 -> buf_B [style=dashed, label="kilit istiyor"];
+  P4 -> buf_B [style=dashed, label="kilit istiyor"];
+  C1 -> buf_B [style=dashed, label="kilit istiyor"];
+  C2 -> buf_A [style=dashed, label="kilit istiyor"];
+  C3 -> buf_A [style=dashed, label="kilit istiyor"];
+  C4 -> buf_B [style=dashed, label="veri bekliyor"];
+  C5 -> buf_A [style=dashed, label="kilit istiyor"];
+}

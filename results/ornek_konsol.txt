@@ -1,0 +1,47 @@
+---------------- YAPILANDIRMA ----------------
+Süre: 20 sn | Kilit modu: safe (iç içe kilit yok) | Kurtarma: açık
+Tamponlar: A[22] B[12]
+İş parçacıkları (6):
+  P1   üretici          giriş:-   çıkış:A   periyot:2 ms
+  P2   üretici          giriş:-   çıkış:A   periyot:3 ms
+  P3   üretici          giriş:-   çıkış:B   periyot:2 ms
+  C1   tüketici         giriş:A   çıkış:-   periyot:2 ms
+  C2   tüketici         giriş:B   çıkış:-   periyot:3 ms
+  C3   tüketici+üretici giriş:B   çıkış:A   periyot:2 ms
+----------------------------------------------
+[     0.031 ms] Simülasyon başladı: 6 iş parçacığı, 20 sn
+[  5004.480 ms] DURUM t=5.0s | çalışan:0 uyuyan:3 | BLOKE kilit:0 dolu:2 boş:1 | A 22/22 çekişme+387 | B 0/12 çekişme+31 | kilitlenme:0
+[ 10008.840 ms] DURUM t=10.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:2 boş:0 | A 22/22 çekişme+324 | B 1/12 çekişme+35 | kilitlenme:0
+[ 15013.179 ms] DURUM t=15.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:2 boş:0 | A 22/22 çekişme+374 | B 0/12 çekişme+27 | kilitlenme:0
+[ 20017.970 ms] DURUM t=20.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:2 boş:0 | A 22/22 çekişme+409 | B 1/12 çekişme+36 | kilitlenme:0
+[ 20036.046 ms] Süre doldu, iş parçacıkları durduruluyor...
+[ 20118.346 ms] Tüm iş parçacıkları sonlandı
+
+==================== PERFORMANS ÖZETİ ====================
+Yapılandırma        : config/ornek.cfg
+Ölçüm süresi        : 20.04 s  (6 iş parçacığı, 2 tampon, mod: safe)
+Üretilen öğe        : 19083   (952.4 öğe/s)
+Tüketilen öğe       : 19060   (VERİM: 951.3 öğe/s)
+Uçtan uca verim     : 786.2 öğe/s (saf tüketicilerce sistemden çıkarılan, 15753 öğe)
+Ort. tamponda bekleme (öğe): 24.240 ms
+Kilit edinimi       : 38145, çekişmeli: 1625 (%4.26)
+Ort. kilit bekleme  : 0.0008 ms/edinim, 0.020 ms/çekişmeli edinim
+Dolu/boş beklemesi  : 9012 kez, ort. 4.230 ms
+Ort. bekleme / işlem: 1.000 ms (kilit + koşul)
+Bloke süresi oranı  : ort. %31.7 (üretici %40.6, tüketici %22.8)
+Kilitlenme          : 0 olay (0.00 / dakika)
+Kurtarma            : 0 geri alma, 0 kayıp öğe
+CPU kullanımı       : %4.4 (1 çekirdeğe göre; 2 çekirdek -> %2.2), iş parçacığı CPU toplamı 872.7 ms
+
+ID   ROL  YÖN       PER   ÜRETTİ  TÜKETTİ  KİLİT(ms)  KOŞUL(ms)  BLOKE%  İPTAL
+P1   P    >A          2     3727        0       14.1    12131.4    60.6      0
+P2   P    >A          3     2501        0        3.3    12272.9    61.3      0
+P3   P    >B          2     9549        0        2.6        0.0     0.0      0
+C1   C    A>          2        0     9512        1.4        2.1     0.0      0
+C2   C    B>          3        0     6241        0.3      701.9     3.5      0
+C3   C>P  B>A         2     3306     3307       10.3    13008.6    65.0      0
+
+TAMPON   KAP.     GİREN     ÇIKAN      SON  ORT.DOL.   ÇEKİŞME
+A          22      9534      9512       22     22.00      1496
+B          12      9549      9548        1      1.12       129
+==========================================================

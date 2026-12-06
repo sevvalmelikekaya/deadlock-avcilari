@@ -1,0 +1,121 @@
+---------------- YAPILANDIRMA ----------------
+Süre: 60 sn | Kilit modu: nested (iç içe, zıt sıralı) | hold: 1 ms | Kurtarma: açık
+Tamponlar: A[5] B[5]
+İş parçacıkları (12):
+  P1   üretici          giriş:-   çıkış:A   periyot:100 ms
+  P2   üretici          giriş:-   çıkış:A   periyot:100 ms
+  C1   tüketici+üretici giriş:A   çıkış:B   periyot:10 ms
+  C2   tüketici+üretici giriş:A   çıkış:B   periyot:10 ms
+  C3   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C4   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C5   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C6   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C7   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C8   tüketici+üretici giriş:B   çıkış:A   periyot:10 ms
+  C9   tüketici         giriş:A   çıkış:-   periyot:10 ms
+  C10  tüketici         giriş:A   çıkış:-   periyot:10 ms
+----------------------------------------------
+[     0.206 ms] Simülasyon başladı: 12 iş parçacığı, 60 sn
+[  5004.895 ms] DURUM t=5.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+3 | B 0/5 çekişme+0 | kilitlenme:0
+[ 10009.818 ms] DURUM t=10.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+0 | B 0/5 çekişme+0 | kilitlenme:0
+[ 15015.603 ms] DURUM t=15.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+0 | B 0/5 çekişme+0 | kilitlenme:0
+[ 20020.585 ms] DURUM t=20.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+0 | B 0/5 çekişme+1 | kilitlenme:0
+[ 25024.816 ms] DURUM t=25.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+0 | B 0/5 çekişme+0 | kilitlenme:0
+[ 27927.278 ms] !!! KİLİTLENME TESPİT EDİLDİ (#1) - 12 iş parçacığı kalıcı olarak bloke
+[ 27927.324 ms]     Bloke iş parçacıkları (* = döngüde, - = dolaylı bloke):
+[ 27927.327 ms]      - P1   tutuyor {}     bekliyor: A kilidi (sahibi: C2)
+[ 27927.329 ms]      - P2   tutuyor {}     bekliyor: A kilidi (sahibi: C2)
+[ 27927.330 ms]      - C1   tutuyor {}     bekliyor: A kilidi (sahibi: C2)
+[ 27927.332 ms]      * C2   tutuyor {A}    bekliyor: B kilidi (sahibi: C7)
+[ 27927.334 ms]      - C3   tutuyor {}     bekliyor: B tamponunda veri (doluluk 1/5); uyandı ama B kilidi C7 tarafından tutuluyor
+[ 27927.336 ms]      - C4   tutuyor {}     bekliyor: B tamponunda veri (doluluk 1/5); uyandı ama B kilidi C7 tarafından tutuluyor
+[ 27927.337 ms]      - C5   tutuyor {}     bekliyor: B tamponunda veri (doluluk 1/5); uyandı ama B kilidi C7 tarafından tutuluyor
+[ 27927.338 ms]      - C6   tutuyor {}     bekliyor: B tamponunda veri (doluluk 1/5); uyandı ama B kilidi C7 tarafından tutuluyor
+[ 27927.339 ms]      * C7   tutuyor {B}    bekliyor: A kilidi (sahibi: C2)
+[ 27927.340 ms]      - C8   tutuyor {}     bekliyor: B tamponunda veri (doluluk 1/5); uyandı ama B kilidi C7 tarafından tutuluyor
+[ 27927.342 ms]      - C9   tutuyor {}     bekliyor: A tamponunda veri (doluluk 1/5); uyandı ama A kilidi C2 tarafından tutuluyor
+[ 27927.343 ms]      - C10  tutuyor {}     bekliyor: A tamponunda veri (doluluk 1/5); uyandı ama A kilidi C2 tarafından tutuluyor
+[ 27927.345 ms]     Bekleme grafiği (wait-for) kenarları: P1->C2 P2->C2 C1->C2 C2->C7 C3->C7 C4->C7 C5->C7 C6->C7 C7->C2 C8->C7 C9->C2 C10->C2 
+[ 27927.347 ms]     DÖNGÜSEL BEKLEME (circular wait): C2 =[B kilidi]=> C7 =[A kilidi]=> C2
+[ 27927.349 ms]     Kaynak çekişmesi: A[sahibi:C2, kilit bekleyen:4, doluluk:1/5] B[sahibi:C7, kilit bekleyen:1, doluluk:1/5] 
+[ 27927.351 ms]     KURBAN: C7 (tutuyor {B}; daha önce 0 kez kurban) -> işlemi geri alınacak
+[ 27934.177 ms] KURTARMA: C7 kurban olarak işlemini geri aldı (2. kilidi beklerken), tuttuğu kilitleri bıraktı
+[ 28127.533 ms]     Kilitlenme sürüyor, yeni kurban aranıyor
+[ 28127.575 ms]     KURBAN: C8 (tutuyor {B}; daha önce 0 kez kurban) -> işlemi geri alınacak
+[ 28136.227 ms] KURTARMA: C8 kurban olarak işlemini geri aldı (2. kilidi beklerken), tuttuğu kilitleri bıraktı
+[ 28327.764 ms]     Kilitlenme sürüyor, yeni kurban aranıyor
+[ 28327.806 ms]     KURBAN: C5 (tutuyor {B}; daha önce 0 kez kurban) -> işlemi geri alınacak
+[ 28338.385 ms] KURTARMA: C5 kurban olarak işlemini geri aldı (2. kilidi beklerken), tuttuğu kilitleri bıraktı
+[ 28527.968 ms]     Kilitlenme sürüyor, yeni kurban aranıyor
+[ 28528.003 ms]     KURBAN: C6 (tutuyor {B}; daha önce 0 kez kurban) -> işlemi geri alınacak
+[ 28540.386 ms] KURTARMA: C6 kurban olarak işlemini geri aldı (2. kilidi beklerken), tuttuğu kilitleri bıraktı
+[ 28728.164 ms]     Kilitlenme sürüyor, yeni kurban aranıyor
+[ 28728.200 ms]     KURBAN: C3 (tutuyor {B}; daha önce 0 kez kurban) -> işlemi geri alınacak
+[ 28743.738 ms] KURTARMA: C3 kurban olarak işlemini geri aldı (2. kilidi beklerken), tuttuğu kilitleri bıraktı
+[ 28928.369 ms]     Kilitlenme sürüyor, yeni kurban aranıyor
+[ 28928.402 ms]     KURBAN: C4 (tutuyor {B}; daha önce 0 kez kurban) -> işlemi geri alınacak
+[ 28945.919 ms] KURTARMA: C4 kurban olarak işlemini geri aldı (2. kilidi beklerken), tuttuğu kilitleri bıraktı
+[ 29028.487 ms] KİLİTLENME #1 ÇÖZÜLDÜ, sistem ilerliyor (tespitten 1101.2 ms sonra)
+[ 29128.599 ms] !!! KİLİTLENME TESPİT EDİLDİ (#2) - 12 iş parçacığı kalıcı olarak bloke
+[ 29128.634 ms]     Bloke iş parçacıkları (* = döngüde, - = dolaylı bloke):
+[ 29128.636 ms]      - P1   tutuyor {}     bekliyor: A kilidi (sahibi: C2)
+[ 29128.637 ms]      - P2   tutuyor {}     bekliyor: A kilidi (sahibi: C2)
+[ 29128.638 ms]      - C1   tutuyor {}     bekliyor: A kilidi (sahibi: C2)
+[ 29128.640 ms]      * C2   tutuyor {A}    bekliyor: B kilidi (sahibi: C3)
+[ 29128.641 ms]      * C3   tutuyor {B}    bekliyor: A kilidi (sahibi: C2)
+[ 29128.641 ms]      - C4   tutuyor {}     bekliyor: B kilidi (sahibi: C3)
+[ 29128.642 ms]      - C5   tutuyor {}     bekliyor: B kilidi (sahibi: C3)
+[ 29128.643 ms]      - C6   tutuyor {}     bekliyor: B kilidi (sahibi: C3)
+[ 29128.644 ms]      - C7   tutuyor {}     bekliyor: B kilidi (sahibi: C3)
+[ 29128.644 ms]      - C8   tutuyor {}     bekliyor: B kilidi (sahibi: C3)
+[ 29128.646 ms]      - C9   tutuyor {}     bekliyor: A tamponunda veri (doluluk 1/5); uyandı ama A kilidi C2 tarafından tutuluyor
+[ 29128.647 ms]      - C10  tutuyor {}     bekliyor: A tamponunda veri (doluluk 1/5); uyandı ama A kilidi C2 tarafından tutuluyor
+[ 29128.649 ms]     Bekleme grafiği (wait-for) kenarları: P1->C2 P2->C2 C1->C2 C2->C3 C3->C2 C4->C3 C5->C3 C6->C3 C7->C3 C8->C3 C9->C2 C10->C2 
+[ 29128.650 ms]     DÖNGÜSEL BEKLEME (circular wait): C2 =[B kilidi]=> C3 =[A kilidi]=> C2
+[ 29128.651 ms]     Kaynak çekişmesi: A[sahibi:C2, kilit bekleyen:4, doluluk:1/5] B[sahibi:C3, kilit bekleyen:6, doluluk:1/5] 
+[ 29128.653 ms]     KURBAN: C2 (tutuyor {A}; daha önce 0 kez kurban) -> işlemi geri alınacak
+[ 29141.876 ms] KURTARMA: C2 kurban olarak işlemini geri aldı (2. kilidi beklerken), tuttuğu kilitleri bıraktı
+[ 29228.761 ms] KİLİTLENME #2 ÇÖZÜLDÜ, sistem ilerliyor (tespitten 100.2 ms sonra)
+[ 30029.603 ms] DURUM t=30.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+13 | B 0/5 çekişme+7 | kilitlenme:2
+[ 35034.296 ms] DURUM t=35.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+0 | B 0/5 çekişme+0 | kilitlenme:2
+[ 40040.856 ms] DURUM t=40.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+18 | B 0/5 çekişme+0 | kilitlenme:2
+[ 45045.587 ms] DURUM t=45.0s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+21 | B 0/5 çekişme+0 | kilitlenme:2
+[ 50052.418 ms] DURUM t=50.1s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+18 | B 0/5 çekişme+0 | kilitlenme:2
+[ 55056.918 ms] DURUM t=55.1s | çalışan:0 uyuyan:2 | BLOKE kilit:0 dolu:0 boş:10 | A 0/5 çekişme+0 | B 0/5 çekişme+0 | kilitlenme:2
+[ 60023.560 ms] Süre doldu, iş parçacıkları durduruluyor...
+[ 60089.053 ms] Tüm iş parçacıkları sonlandı
+
+==================== PERFORMANS ÖZETİ ====================
+Yapılandırma        : config/deney5b_dongusel_nested.cfg
+Ölçüm süresi        : 60.02 s  (12 iş parçacığı, 2 tampon, mod: nested)
+Üretilen öğe        : 3504   (58.4 öğe/s)
+Tüketilen öğe       : 3504   (VERİM: 58.4 öğe/s)
+Uçtan uca verim     : 19.5 öğe/s (saf tüketicilerce sistemden çıkarılan, 1170 öğe)
+Ort. tamponda bekleme (öğe): 1.633 ms
+Kilit edinimi       : 7025, çekişmeli: 81 (%1.15)
+Ort. kilit bekleme  : 1.6169 ms/edinim, 140.232 ms/çekişmeli edinim
+Dolu/boş beklemesi  : 3516 kez, ort. 157.478 ms
+Ort. bekleme / işlem: 80.629 ms (kilit + koşul)
+Bloke süresi oranı  : ort. %78.4 (üretici %2.4, tüketici %93.7)
+Kilitlenme          : 2 olay (2.00 / dakika), ort. tespit gecikmesi 150.2 ms, ort. çözülme 600.7 ms (2/2 olay çözüldü)
+Kurtarma            : 7 geri alma, 0 kayıp öğe
+CPU kullanımı       : %1.2 (1 çekirdeğe göre; 2 çekirdek -> %0.6), iş parçacığı CPU toplamı 685.0 ms
+
+ID   ROL  YÖN       PER   ÜRETTİ  TÜKETTİ  KİLİT(ms)  KOŞUL(ms)  BLOKE%  İPTAL
+P1   P    >A        100      585        0     1413.1        0.0     2.4      0
+P2   P    >A        100      585        0     1413.0        0.0     2.4      0
+C1   C>P  A>B        10      583      583     1500.8    51995.0    89.1      0
+C2   C>P  A>B        10      584      584     1508.2    51970.2    89.1      1
+C3   C>P  B>A        10      203      203      597.3    57150.0    96.2      1
+C4   C>P  B>A        10      186      186      391.4    57543.6    96.5      1
+C5   C>P  B>A        10      188      188      994.9    56910.4    96.5      1
+C6   C>P  B>A        10      220      220      796.7    56755.5    95.9      1
+C7   C>P  B>A        10      168      168     1498.6    56630.8    96.8      1
+C8   C>P  B>A        10      202      202     1203.9    56552.8    96.2      1
+C9   C    A>         10        0      586       30.1    54070.8    90.1      0
+C10  C    A>         10        0      584       10.9    54113.2    90.2      0
+
+TAMPON   KAP.     GİREN     ÇIKAN      SON  ORT.DOL.   ÇEKİŞME
+A           5      2337      2337        0      0.04        73
+B           5      1167      1167        0      0.03         8
+==========================================================

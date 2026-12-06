@@ -1,0 +1,49 @@
+---------------- YAPILANDIRMA ----------------
+Süre: 60 sn | Kilit modu: safe (iç içe kilit yok) | Kurtarma: açık
+Tamponlar: A[6]
+İş parçacıkları (4):
+  P1   üretici          giriş:-   çıkış:A   periyot:10 ms
+  P2   üretici          giriş:-   çıkış:A   periyot:10 ms
+  C1   tüketici         giriş:A   çıkış:-   periyot:10 ms
+  C2   tüketici         giriş:A   çıkış:-   periyot:10 ms
+----------------------------------------------
+[     0.027 ms] Simülasyon başladı: 4 iş parçacığı, 60 sn
+[  5004.848 ms] DURUM t=5.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 0/6 çekişme+55 | kilitlenme:0
+[ 10009.906 ms] DURUM t=10.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 1/6 çekişme+64 | kilitlenme:0
+[ 15014.752 ms] DURUM t=15.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 0/6 çekişme+73 | kilitlenme:0
+[ 20019.553 ms] DURUM t=20.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 0/6 çekişme+98 | kilitlenme:0
+[ 25024.784 ms] DURUM t=25.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 0/6 çekişme+111 | kilitlenme:0
+[ 30030.671 ms] DURUM t=30.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 0/6 çekişme+148 | kilitlenme:0
+[ 35035.919 ms] DURUM t=35.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 0/6 çekişme+122 | kilitlenme:0
+[ 40041.088 ms] DURUM t=40.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 1/6 çekişme+31 | kilitlenme:0
+[ 45045.593 ms] DURUM t=45.0s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 1/6 çekişme+2 | kilitlenme:0
+[ 50050.943 ms] DURUM t=50.1s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 1/6 çekişme+78 | kilitlenme:0
+[ 55056.053 ms] DURUM t=55.1s | çalışan:0 uyuyan:4 | BLOKE kilit:0 dolu:0 boş:0 | A 0/6 çekişme+83 | kilitlenme:0
+[ 60024.953 ms] Süre doldu, iş parçacıkları durduruluyor...
+[ 60060.800 ms] Tüm iş parçacıkları sonlandı
+
+==================== PERFORMANS ÖZETİ ====================
+Yapılandırma        : config/deney1_dusuk_yuk.cfg
+Ölçüm süresi        : 60.02 s  (4 iş parçacığı, 1 tampon, mod: safe)
+Üretilen öğe        : 11862   (197.6 öğe/s)
+Tüketilen öğe       : 11862   (VERİM: 197.6 öğe/s)
+Uçtan uca verim     : 197.6 öğe/s (saf tüketicilerce sistemden çıkarılan, 11862 öğe)
+Ort. tamponda bekleme (öğe): 1.496 ms
+Kilit edinimi       : 23724, çekişmeli: 884 (%3.73)
+Ort. kilit bekleme  : 0.0008 ms/edinim, 0.021 ms/çekişmeli edinim
+Dolu/boş beklemesi  : 955 kez, ort. 0.121 ms
+Ort. bekleme / işlem: 0.006 ms (kilit + koşul)
+Bloke süresi oranı  : ort. %0.1 (üretici %0.0, tüketici %0.1)
+Kilitlenme          : 0 olay (0.00 / dakika)
+Kurtarma            : 0 geri alma, 0 kayıp öğe
+CPU kullanımı       : %1.1 (1 çekirdeğe göre; 2 çekirdek -> %0.5), iş parçacığı CPU toplamı 592.7 ms
+
+ID   ROL  YÖN       PER   ÜRETTİ  TÜKETTİ  KİLİT(ms)  KOŞUL(ms)  BLOKE%  İPTAL
+P1   P    >A         10     5934        0        3.3        0.0     0.0      0
+P2   P    >A         10     5928        0        6.7        0.0     0.0      0
+C1   C    A>         10        0     5931        4.8       60.4     0.1      0
+C2   C    A>         10        0     5931        3.8       55.5     0.1      0
+
+TAMPON   KAP.     GİREN     ÇIKAN      SON  ORT.DOL.   ÇEKİŞME
+A           6     11862     11862        0      0.31       884
+==========================================================
