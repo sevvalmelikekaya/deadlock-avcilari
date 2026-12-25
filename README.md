@@ -1,96 +1,69 @@
-# Çoklu İş Parçacıklı Üretici–Tüketici Sistemi ve Kilitlenme Dedektörü
+# Çoklu İş Parçacıklı Üretici-Tüketici Sistemi ve Kilitlenme Dedektörü
 
-**Grup:** Deadlock Avcıları  
-**GitHub deposu:** https://github.com/sevvalmelikekaya/deadlock-avcilari
-Sakarya Üniversitesi – Bilgisayar Mühendisliği – İşletim Sistemleri Dersi Projesi (2026–2027 Güz)
+Sakarya Üniversitesi Bilgisayar Mühendisliği - İşletim Sistemleri Dersi Projesi (2026-2027 Güz)
 
-Bu projede, üretici ve tüketici iş parçacıkları paylaşılan sınırlı tamponlar (bounded buffer) üzerinde eşzamanlı çalışır. Senkronizasyon POSIX **mutex** ve **koşul değişkenleri** ile yapılır. Ayrı bir **dedektör** iş parçacığı kilitlenmeleri (deadlock) çalışma anında tespit eder, Bekleme Grafiği ve Kaynak Tahsis Grafiği üzerinden raporlar ve isteğe bağlı olarak kurban seçip kilitlenmeyi çözer.
+Grup: Deadlock Avcıları
+Depo: https://github.com/sevvalmelikekaya/deadlock-avcilari
+
+## Proje Hakkında
+
+Bu proje, paylaşılan sınırlı tamponlar (bounded buffer) üzerinde eşzamanlı çalışan üretici ve tüketici iş parçacıklarını C dili ve `pthread` kütüphanesi ile gerçekleştirir. Arka planda çalışan dedektör iş parçacığı kilitlenmeleri (deadlock) tespit eder, bekleme grafiği üzerinden raporlar ve kurtarma açıksa bir kurban seçerek sistemi tekrar ilerletir.
 
 ## Derleme ve Çalıştırma
 
 ```bash
-make                                   # bin/uretici_tuketici oluşturulur
-make run                               # ödevdeki örnek yapılandırma (20 sn)
-make deneyler                          # tüm deneyler (60'ar sn), çıktılar results/
+make
+make run        # ornek.cfg ile 20 sn calistirir
+make deneyler   # tum deneyleri calistirip results/ altina kaydeder
+make clean
+```
+
+Manuel çalıştırma örneği:
+
+```bash
 ./bin/uretici_tuketici -c config/deney3_kilitlenme.cfg -q -g results/rag
 ```
 
-| Seçenek | Açıklama |
-|---|---|
-| `-c <dosya>` | yapılandırma dosyası (zorunlu) |
-| `-o <dosya>` | tüm olayların (kilit al/bırak, üret/tüket, kilitlenme) yazıldığı log |
-| `-q` | konsolda yalnızca durum, kilitlenme ve özet |
-| `-i` | konsolda üretim/tüketim olayları (kilit olayları gizli) |
-| `-g <önek>` | kilitlenme anındaki Kaynak Tahsis Grafiği → `<önek>_N.dot` |
-| `-r <dosya>` | metrikleri CSV dosyasına ekle |
-| `-s <ms>` | periyodik durum raporu aralığı (varsayılan 5000, 0 = kapalı) |
-| `-t <sn>` | yapılandırmadaki `t` değerini geçersiz kıl |
+Komut satırı seçenekleri:
+- `-c <dosya>`: yapılandırma dosyası (zorunlu)
+- `-o <dosya>`: tüm olayların yazılacağı log dosyası
+- `-q`: konsolda sadece durum, kilitlenme ve özet satırları
+- `-i`: konsolda üretim ve tüketim olaylarını gösterir
+- `-g <önek>`: kilitlenme anında kaynak tahsis grafiğini `<önek>_N.dot` olarak yazar
+- `-r <dosya>`: performans özetini CSV dosyasına ekler
+- `-s <ms>`: durum raporu aralığı (varsayılan 5000 ms, 0 kapatır)
+- `-t <sn>`: yapılandırma dosyasındaki `t` süresini geçersiz kılar
 
-`.dot` dosyaları `dot -Tpng results/rag_1.dot -o rag.png` ile resme dönüştürülebilir.
+Oluşan `.dot` dosyaları Graphviz ile görselleştirilebilir: `dot -Tpng results/rag_1.dot -o rag.png`
 
-## Yapılandırma Dosyası
-
-Ödevde verilen biçim aynen desteklenir (`//` veya `#` sonrası yorumdur):
+## Yapılandırma Dosyası Biçimi
 
 ```
-A[22]        // A tamponu, 22 kapasite
-t:20         // 20 sn çalış
-P1>A         // P1, A'ya üretir
-A>C1         // C1, A'dan tüketir
-B>C3>A       // C3, B'den tüketir, işler, A'ya üretir
-P1:2         // P1 her 2 ms'de üretir
-C1:2         // C1 her öğe için 2 ms hesaplama yapar
+A[22]
+B[12]
+t:20
+P1>A
+A>C1
+B>C3>A
+P1:2
+C1:2
+C3:2
 ```
 
-İsteğe bağlı ek seçenekler: `mode:safe|nested|ordered`, `hold:<ms>`, `recover:on|off`, `seed:<n>`.
+Ek isteğe bağlı ayarlar:
+- `mode:safe` (varsayılan): dönüştürücüler aynı anda tek kilit tutar, kilitlenme oluşmaz.
+- `mode:nested`: dönüştürücüler giriş kilidini bırakmadan çıkış kilidini ister (zıt sırada kilitlenme üretmek için).
+- `mode:ordered`: kilitler hep aynı tampon sırasıyla alınır ve iki kilit tutulurken koşul beklemesi yapılmaz.
+- `hold:<ms>`: nested/ordered modda iki kilit arasındaki bekleme süresi.
+- `recover:on|off`: kilitlenme bulununca kurban seçilip çözülsün mü (varsayılan `on`).
+- `seed:<n>`: rastgele sayı başlangıcı.
 
-| Mod | Dönüştürücülerin (X>Cn>Y) kilit davranışı |
-|---|---|
-| `safe` (varsayılan) | Aynı anda tek kilit tutulur; kilitlenme olmaz. |
-| `nested` | Giriş kilidi tutulurken çıkış kilidi istenir; zıt yönlü dönüştürücüler kilitleri **zıt sırada** alır, bu da kilitlenme üretir (Deney 3). |
-| `ordered` | İki kilit her zaman aynı global sırada alınır ve iki kilit tutulurken koşul beklemesi yapılmaz; kilitlenme **önlenir**. |
+## Klasör Yapısı
 
-## Dizin Yapısı
-
-```
-├── Makefile
-├── README.md
-├── config/            ödev örneği + deney yapılandırmaları
-├── scripts/deneyler.sh
-├── src/
-│   ├── main.c         akış: yapılandırma → iş parçacıkları → süre → özet
-│   ├── config.c/h     yapılandırma dosyası ayrıştırıcısı
-│   ├── system.h       ortak veri yapıları
-│   ├── buffer.c/h     sınırlı tampon, izlenen kilit, koşul beklemeleri
-│   ├── producer.c     üretici iş parçacığı
-│   ├── consumer.c     tüketici / dönüştürücü iş parçacığı (safe/nested/ordered)
-│   ├── worker.c/h     iş parçacıklarının ortak yardımcıları
-│   ├── deadlock.c/h   kilitlenme dedektörü (indirgeme, WFG, DFS, kurtarma)
-│   ├── metrics.c/h    performans metrikleri ve CSV
-│   └── common/
-│       ├── utils.c
-│       └── utils.h    zaman, sleep, iş parçacığı güvenli loglama
-├── results/           deney çıktıları: *_konsol.txt (terminal), *.log.gz (tüm olaylar), *.dot, ozet.csv
-└── docs/REPORT.pdf    teknik rapor
-```
-
-## Deneyler
-
-| Yapılandırma | Açıklama |
-|---|---|
-| `deney1_dusuk_yuk` | 2 üretici, 2 tüketici (10 ms), A[6] |
-| `deney2_yuksek_yuk` | 10 üretici, 10 tüketici (10 ms), A[20] |
-| `deney3_kilitlenme` | 4 üretici, 5 tüketici, A[5], B[5], `mode:nested`: zıt sıralı kilitler |
-| `deney3b_kurtarmasiz` | Deney 3, `recover:off` (10 sn): kalıcı kilitlenme gösterimi |
-| `deney3c_sirali` | Deney 3, `mode:ordered`: kilitlenme önleme |
-| `deney3d_guvenli` | Deney 3, `mode:safe`: iç içe kilit yok |
-| `deney4_darbogaz` | 4 üretici (50 ms), 10 tüketici (10 ms), A[5] |
-| `deney5_dongusel` | 2 üretici (100 ms), 10 tüketici, A↔B döngüsel bağımlılık |
-| `deney5b_dongusel_nested` | Deney 5, `mode:nested` |
-## Grup Üyeleri:
-| Ad Soyad | Öğrenci No | 
-|---|---|
-| Fatıma Çakır | B241210089 |
-| Beyza Kılınç | B241210381 |
-| Şevval Melike Kaya | B241210087 |
-
+- `Makefile` ve `README.md`
+- `src/`: `main.c`, `config.c/h`, `system.h`, `buffer.c/h`, `producer.c`, `consumer.c`, `worker.c/h`, `deadlock.c/h`, `metrics.c/h`
+- `src/common/`: `utils.c`, `utils.h`
+- `config/`: ödev örneği (`ornek.cfg`) ve deney yapılandırmaları (`deney1`..`deney5b`)
+- `scripts/deneyler.sh`: deney çalıştırma betiği
+- `results/`: konsol çıktıları, sıkıştırılmış loglar, `.dot` dosyaları ve `ozet.csv`
+- `docs/REPORT.pdf`: teknik rapor

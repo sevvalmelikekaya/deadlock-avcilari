@@ -1,31 +1,21 @@
 /*
- * deadlock.h
- * ---------------------------------------------------------------------------
- * Kilitlenme (deadlock) tespit ve izleme modülü.
+ * deadlock.h - Kilitlenme (deadlock) tespit ve kurtarma modulu
  *
- * Ayrı bir "dedektör" iş parçacığı olarak çalışır ve her DETECT_PERIOD_MS
- * milisaniyede bir:
- *   1) Tüm iş parçacıklarının durumunun ve tüm kilitlerin sahiplerinin
- *      anlık görüntüsünü (snapshot) alır.
- *   2) Grafik indirgeme (graph reduction) algoritmasıyla "hiçbir zaman
- *      ilerleyemeyecek" iş parçacıklarını bulur.
- *   3) Bu kümede Bekleme Grafiği (wait-for graph) üzerinde DFS ile
- *      döngüsel bekleme (circular wait) arar.
- *   4) Durum iki ardışık görüntüde değişmemişse kilitlenmeyi DOĞRULAR,
- *      kullanıcıya gösterir, isteğe bağlı olarak Kaynak Tahsis Grafiğini
- *      .dot dosyasına yazar ve (recover:on ise) bir kurban seçip çözer.
- *   5) Periyodik olarak bloke iş parçacıklarını ve kaynak çekişmesini
- *      raporlar.
- * ---------------------------------------------------------------------------
+ * Dedektor ayri bir thread olarak calisir. Her DETECT_PERIOD_MS'de bir
+ * tum threadlerin durumuna bakar, hic ilerleyemeyecek threadleri bulur,
+ * bekleme grafiginde dongusel beklemeyi arar ve kullaniciya raporlar.
+ * Kurtarma aciksa bir kurban secip kilitlenmeyi cozer.
+ * Ayrintili aciklama deadlock.c dosyasinin basinda.
  */
 #ifndef DEADLOCK_H
 #define DEADLOCK_H
 
 #include "system.h"
 
-#define DETECT_PERIOD_MS 100    /* dedektörün tarama aralığı */
+/* Dedektorun tarama araligi (ms) */
+#define DETECT_PERIOD_MS 100
 
-/* Dedektör iş parçacığının giriş noktası (arg: system_t*) */
+/* Dedektor thread'inin giris noktasi (arg: system_t*) */
 void *detector_main(void *arg);
 
-#endif /* DEADLOCK_H */
+#endif

@@ -1,50 +1,44 @@
-# ---------------------------------------------------------------------------
-# Üretici-Tüketici Sistemi ve Kilitlenme Dedektörü - Makefile
+# Uretici-Tuketici Sistemi ve Kilitlenme Dedektoru - Makefile
 #
-#   make            -> projeyi derler (bin/uretici_tuketici)
-#   make run        -> örnek yapılandırmayla (config/ornek.cfg, 20 sn) çalıştırır
-#   make deneyler   -> 5 deneyi 60'ar saniye çalıştırır, çıktılar results/ altında
-#   make clean      -> derleme çıktılarını siler
-# ---------------------------------------------------------------------------
+#   make            -> projeyi derler, bin/uretici_tuketici olusur
+#   make run        -> odevdeki ornek yapilandirmayla (config/ornek.cfg) 20 sn calistirir
+#   make deneyler   -> tum deneyleri 60'ar sn calistirir, ciktilar results/ altina yazilir
+#   make clean      -> derleme ciktilarini (build/, bin/) siler
 
-CC      ?= gcc
-CFLAGS  ?= -std=c11 -O2 -Wall -Wextra -Wpedantic -g
-CFLAGS  += -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -Isrc -Isrc/common
-LDFLAGS += -pthread
-CFLAGS  += -pthread
+# Derleyici ve secenekler: C11 standardi, tum uyarilar acik, pthread kutuphanesi
+CC      = gcc
+CFLAGS  = -std=c11 -O2 -Wall -Wextra -g -pthread -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -Isrc -Isrc/common
+LDFLAGS = -pthread
 
-SRCDIR  := src
-OBJDIR  := build
-BINDIR  := bin
-TARGET  := $(BINDIR)/uretici_tuketici
+# Ara dosyalar build/, calistirilabilir dosya bin/ altinda olusur
+OBJDIR  = build
+BINDIR  = bin
+TARGET  = $(BINDIR)/uretici_tuketici
 
-# src/ ve src/common/ altındaki tüm .c dosyaları
-SRCS    := $(wildcard $(SRCDIR)/*.c) $(wildcard $(SRCDIR)/common/*.c)
-OBJS    := $(patsubst $(SRCDIR)/%.c,$(OBJDIR)/%.o,$(SRCS))
-DEPS    := $(OBJS:.o=.d)
+# src/ ve src/common/ altindaki tum .c dosyalari derlenir
+SRCS    = $(wildcard src/*.c) $(wildcard src/common/*.c)
+OBJS    = $(patsubst src/%.c,$(OBJDIR)/%.o,$(SRCS))
 
 .PHONY: all run deneyler clean
 
 all: $(TARGET)
 
-$(TARGET): $(OBJS) | $(BINDIR)
+# Tum .o dosyalarini birlestirip programi olustur (link)
+$(TARGET): $(OBJS)
+	@mkdir -p $(BINDIR)
 	$(CC) $(OBJS) -o $@ $(LDFLAGS)
 
-# -MMD -MP: başlık dosyası değişince ilgili .c dosyaları yeniden derlenir
-$(OBJDIR)/%.o: $(SRCDIR)/%.c
+# Her .c dosyasini ayri ayri .o dosyasina derle
+$(OBJDIR)/%.o: src/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
-
-$(BINDIR):
-	@mkdir -p $@
+	$(CC) $(CFLAGS) -c $< -o $@
 
 run: $(TARGET)
 	./$(TARGET) -c config/ornek.cfg -i -o results/ornek.log
 
+# bash ile calistirilir; boylece betigin calistirma izni olmasa da calisir
 deneyler: $(TARGET)
-	./scripts/deneyler.sh
+	bash scripts/deneyler.sh
 
 clean:
 	rm -rf $(OBJDIR) $(BINDIR)
-
--include $(DEPS)

@@ -1,11 +1,9 @@
-/*
- * metrics.c
- * ---------------------------------------------------------------------------
- * Performans metriklerinin hesaplanması. Bu fonksiyon, tüm iş parçacıkları
- * sonlandıktan (join) SONRA çağrılır; bu yüzden istatistik alanlarına kilitsiz
- * erişmek güvenlidir.
- * ---------------------------------------------------------------------------
- */
+// metrics.c - Simulasyon bittikten sonra verim, bekleme ve CPU metriklerini
+// hesaplayip konsola ve istenirse CSV dosyasina yazar.
+//
+// Bu fonksiyon tum threadler join ile beklendikten SONRA cagrilir.
+// O yuzden istatistik alanlarini kilitsiz okumak guvenlidir.
+
 #include "metrics.h"
 #include "utils.h"
 
@@ -15,17 +13,23 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-/* Sıfıra bölmeyi önleyen bölme */
-static double sdiv(double a, double b) { return b > 0 ? a / b : 0.0; }
+// Sifira bolmeyi onleyen bolme (ornegin hic kilit beklemesi yoksa)
+static double sdiv(double a, double b)
+{
+    return b > 0 ? a / b : 0.0;
+}
 
+// Performans ozetini ekrana yazar, istenirse CSV'ye ekler
 void metrics_report(system_t *s, const char *config_path, const char *csv_path)
 {
+    // Olcum suresi: threadlerin baslatildigi andan sure dolana kadar
     double dur_ms = s->end_ms - s->start_ms;
     double dur_s  = dur_ms / 1000.0;
 
-    /* ---- iş parçacığı istatistiklerini topla ---- */
+    // --- Tum threadlerin istatistiklerini topla ---
     unsigned long produced = 0, consumed = 0, aborted = 0, dropped = 0;
-    unsigned long sink_consumed = 0;     /* sistemi terk eden (saf tüketici) */
+    // sink_consumed: saf tuketicilerin aldigi, yani sistemden cikan ogeler
+    unsigned long sink_consumed = 0;
     unsigned long lock_acq = 0, lock_cont = 0, cond_waits = 0, lat_n = 0;
     double lock_wait = 0, cond_wait = 0, lat_sum = 0, cpu_threads = 0;
     double blocked_pct_sum = 0, blocked_pct_prod = 0, blocked_pct_cons = 0;
@@ -33,58 +37,85 @@ void metrics_report(system_t *s, const char *config_path, const char *csv_path)
 
     for (int i = 0; i < s->n_threads; i++) {
         thread_stats_t *st = &s->threads[i].st;
-        produced   += st->produced;   consumed  += st->consumed;
-        aborted    += st->aborted;    dropped   += st->dropped;
-        lock_acq   += st->lock_acq;   lock_cont += st->lock_contended;
-        cond_waits += st->cond_waits; lat_n     += st->latency_n;
-        lock_wait  += st->lock_wait_ms;
-        cond_wait  += st->cond_wait_ms;
-        lat_sum    += st->latency_sum_ms;
+        produced    += st->produced;
+        consumed    += st->consumed;
+        aborted     += st->aborted;
+        dropped     += st->dropped;
+        lock_acq    += st->lock_acq;
+        lock_cont   += st->lock_contended;
+        cond_waits  += st->cond_waits;
+        lat_n       += st->latency_n;
+        lock_wait   += st->lock_wait_ms;
+        cond_wait   += st->cond_wait_ms;
+        lat_sum     += st->latency_sum_ms;
         cpu_threads += st->cpu_ms;
+
+        // Cikisi olmayan tuketici = saf tuketici (uctan uca verime sayilir)
         if (s->threads[i].role == ROLE_CONSUMER && s->threads[i].out_buf < 0)
             sink_consumed += st->consumed;
 
+        // Bloke orani: kilit + dolu/bos bekleme suresinin toplam sureye orani
         double pct = sdiv(st->lock_wait_ms + st->cond_wait_ms, dur_ms) * 100.0;
         blocked_pct_sum += pct;
-        if (s->threads[i].role == ROLE_PRODUCER) { blocked_pct_prod += pct; n_prod++; }
-        else                                     { blocked_pct_cons += pct; n_cons++; }
+        if (s->threads[i].role == ROLE_PRODUCER) {
+            blocked_pct_prod += pct;
+            n_prod++;
+        } else {
+            blocked_pct_cons += pct;
+            n_cons++;
+        }
     }
 
-    /* ---- süreç CPU kullanımı ---- */
+    // Surec toplam CPU suresi
+    // getrusage: surecin kullanici + cekirdek modunda harcadigi CPU zamani.
+    // Duvar saatine bolunce CPU kullanim yuzdesi (1 cekirdege gore) cikar.
     struct rusage ru;
     getrusage(RUSAGE_SELF, &ru);
     double cpu_proc_ms = (double)(ru.ru_utime.tv_sec + ru.ru_stime.tv_sec) * 1000.0 +
                          (double)(ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) / 1000.0;
-    long   ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-    double cpu_pct = sdiv(cpu_proc_ms, dur_ms) * 100.0;     /* tek çekirdeğe göre */
+    long   ncpu    = sysconf(_SC_NPROCESSORS_ONLN);
+    double cpu_pct = sdiv(cpu_proc_ms, dur_ms) * 100.0;
 
-    /* ---- kilitlenme istatistikleri ---- */
+    // Kilitlenme tespit ve cozulme sureleri
     deadlock_stats_t *dl = &s->dl;
-    int    nrec = dl->count < 1024 ? dl->count : 1024;
-    double det_lat = 0, res_lat = 0; int n_res = 0;
+    // Tespit gecikmesi: kilitlenmenin ilk goruldugu an ile dogrulandigi an arasi
+    // Cozulme suresi: dogrulama ile sistemin tekrar ilerlemesi arasi
+    int nrec = dl->count < 1024 ? dl->count : 1024;
+    double det_lat = 0, res_lat = 0;
+    int n_res = 0;
     for (int k = 0; k < nrec; k++) {
         det_lat += dl->detected_ms[k] - dl->first_seen_ms[k];
-        if (dl->resolved_ms[k] >= 0) { res_lat += dl->resolved_ms[k] - dl->detected_ms[k]; n_res++; }
+        if (dl->resolved_ms[k] >= 0) {
+            res_lat += dl->resolved_ms[k] - dl->detected_ms[k];
+            n_res++;
+        }
     }
 
-    /* ---- türetilmiş metrikler ---- */
+    // --- Turetilmis metrikler ---
+    // Verim (throughput): saniyede tuketilen / uretilen oge
     double thr_cons    = sdiv(consumed, dur_s);
     double thr_prod    = sdiv(produced, dur_s);
-    double thr_sink    = sdiv(sink_consumed, dur_s);   /* uçtan uca verim */
+    double thr_sink    = sdiv(sink_consumed, dur_s);
+    // Ortalama bekleme sureleri
     double avg_lat     = sdiv(lat_sum, lat_n);
-    double avg_lock_c  = sdiv(lock_wait, lock_cont);          /* çekişmeli edinim başına */
-    double avg_lock_a  = sdiv(lock_wait, lock_acq);           /* her edinim başına      */
+    // sadece beklemeli kilit alimlari basina
+    double avg_lock_c  = sdiv(lock_wait, lock_cont);
+    // tum kilit alimlari basina
+    double avg_lock_a  = sdiv(lock_wait, lock_acq);
+    // cekisme orani: kilit alimlarinin yuzde kacinda beklemek gerekti
     double cont_ratio  = sdiv(lock_cont, lock_acq) * 100.0;
     double avg_cond    = sdiv(cond_wait, cond_waits);
     double avg_op_wait = sdiv(lock_wait + cond_wait, produced + consumed);
     double blk_avg     = sdiv(blocked_pct_sum, s->n_threads);
+    // kilitlenme sikligi (dakika basina)
     double dl_per_min  = sdiv(dl->count, dur_s / 60.0);
+    const char *mode_s = s->cfg.ordered ? "ordered" : s->cfg.nested ? "nested" : "safe";
 
-    /* ---- özet ---- */
+    // --- Ozet ---
     log_raw("\n==================== PERFORMANS ÖZETİ ====================\n");
     log_raw("Yapılandırma        : %s\n", config_path);
     log_raw("Ölçüm süresi        : %.2f s  (%d iş parçacığı, %d tampon, mod: %s)\n",
-            dur_s, s->n_threads, s->n_buffers, s->cfg.ordered ? "ordered" : s->cfg.nested ? "nested" : "safe");
+            dur_s, s->n_threads, s->n_buffers, mode_s);
     log_raw("Üretilen öğe        : %lu   (%.1f öğe/s)\n", produced, thr_prod);
     log_raw("Tüketilen öğe       : %lu   (VERİM: %.1f öğe/s)\n", consumed, thr_cons);
     log_raw("Uçtan uca verim     : %.1f öğe/s (saf tüketicilerce sistemden çıkarılan, %lu öğe)\n",
@@ -99,9 +130,11 @@ void metrics_report(system_t *s, const char *config_path, const char *csv_path)
     log_raw("Kilitlenme          : %d olay (%.2f / dakika)", dl->count, dl_per_min);
     if (dl->count) {
         log_raw(", ort. tespit gecikmesi %.1f ms", sdiv(det_lat, nrec));
-        if (n_res) log_raw(", ort. çözülme %.1f ms (%d/%d olay çözüldü)",
-                           sdiv(res_lat, n_res), n_res, nrec);
-        else       log_raw(", hiçbiri çözülmedi");
+        if (n_res)
+            log_raw(", ort. çözülme %.1f ms (%d/%d olay çözüldü)",
+                    sdiv(res_lat, n_res), n_res, nrec);
+        else
+            log_raw(", hiçbiri çözülmedi");
     }
     log_raw("\n");
     log_raw("Kurtarma            : %lu geri alma, %lu kayıp öğe\n", aborted, dropped);
@@ -109,8 +142,8 @@ void metrics_report(system_t *s, const char *config_path, const char *csv_path)
             "iş parçacığı CPU toplamı %.1f ms\n",
             cpu_pct, ncpu, cpu_pct / (double)(ncpu > 0 ? ncpu : 1), cpu_threads);
 
-    /* ---- iş parçacığı tablosu ---- */
-    /* Not: Türkçe karakterler UTF-8'de 2 bayt olduğu için başlık elle hizalandı */
+    // --- Thread tablosu: her thread'in uretim, tuketim ve bekleme sureleri ---
+    // (Turkce karakterler UTF-8'de 2 bayt oldugu icin baslik elle hizalandi)
     log_raw("\nID   ROL  YÖN       PER   ÜRETTİ  TÜKETTİ  KİLİT(ms)  KOŞUL(ms)  BLOKE%%  İPTAL\n");
     for (int i = 0; i < s->n_threads; i++) {
         thread_ctx_t *t = &s->threads[i];
@@ -126,7 +159,7 @@ void metrics_report(system_t *s, const char *config_path, const char *csv_path)
                 t->st.aborted);
     }
 
-    /* ---- tampon tablosu ---- */
+    // --- Tampon tablosu: giren/cikan oge, ortalama doluluk, kilit cekismesi ---
     log_raw("\nTAMPON   KAP.     GİREN     ÇIKAN      SON  ORT.DOL.   ÇEKİŞME\n");
     for (int b = 0; b < s->n_buffers; b++) {
         buffer_t *bf = &s->buffers[b];
@@ -137,20 +170,27 @@ void metrics_report(system_t *s, const char *config_path, const char *csv_path)
     }
     log_raw("==========================================================\n");
 
-    /* ---- CSV ---- */
-    if (!csv_path) return;
+    // --- CSV: deneyleri karsilastirmak icin her calistirma bir satir ekler ---
+    if (!csv_path)
+        return;
+
     struct stat sb;
+    // Dosya yoksa veya bossa once baslik satirini yaz
     int need_header = (stat(csv_path, &sb) != 0 || sb.st_size == 0);
     FILE *f = fopen(csv_path, "a");
-    if (!f) { perror(csv_path); return; }
-    if (need_header)
+    if (!f) {
+        perror(csv_path);
+        return;
+    }
+    if (need_header) {
         fprintf(f, "config,mode,duration_s,threads,produced,consumed,throughput_per_s,sink_throughput_per_s,"
                    "avg_item_wait_ms,avg_lock_wait_ms,avg_cond_wait_ms,avg_op_wait_ms,"
                    "contention_pct,blocked_pct,blocked_pct_prod,blocked_pct_cons,"
                    "deadlocks,deadlocks_per_min,avg_detect_ms,aborted,dropped,cpu_pct\n");
+    }
     fprintf(f, "%s,%s,%.2f,%d,%lu,%lu,%.2f,%.2f,%.4f,%.5f,%.4f,%.4f,%.3f,%.2f,%.2f,%.2f,"
                "%d,%.3f,%.1f,%lu,%lu,%.2f\n",
-            config_path, s->cfg.ordered ? "ordered" : s->cfg.nested ? "nested" : "safe", dur_s, s->n_threads,
+            config_path, mode_s, dur_s, s->n_threads,
             produced, consumed, thr_cons, thr_sink, avg_lat, avg_lock_a, avg_cond, avg_op_wait,
             cont_ratio, blk_avg, sdiv(blocked_pct_prod, n_prod), sdiv(blocked_pct_cons, n_cons),
             dl->count, dl_per_min, sdiv(det_lat, nrec), aborted, dropped, cpu_pct);

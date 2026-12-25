@@ -1,24 +1,19 @@
-/*
- * metrics.h
- * ---------------------------------------------------------------------------
- * Performans metriklerinin hesaplanması ve raporlanması.
- *
- * Ölçülen metrikler:
- *   - Verim (throughput)           : saniyede tüketilen / üretilen öğe
- *   - Ortalama bekleme süreleri    : öğenin tamponda bekleme süresi,
- *                                    kilit bekleme, dolu/boş bekleme
- *   - İş parçacığı bloke süreleri  : toplam ve çalışma süresine oranı (%)
- *   - Kilitlenme sıklığı           : toplam ve dakika başına
- *   - CPU kullanımı                : getrusage + iş parçacığı CPU saatleri
- * ---------------------------------------------------------------------------
- */
+// metrics.h - Performans olcumlerini hesaplar ve raporlar
+//
+// Olculen metrikler (odevde istenenler):
+//   - Verim (throughput): saniyede tuketilen / uretilen oge sayisi
+//   - Ortalama bekleme sureleri: ogenin tamponda bekleme suresi,
+//     kilit bekleme suresi, dolu/bos tampon bekleme suresi
+//   - Thread bloke olma sureleri ve calisma suresine orani (%)
+//   - Kilitlenme sikligi (toplam ve dakika basina)
+//   - CPU kullanimi (istege bagli)
 #ifndef METRICS_H
 #define METRICS_H
 
 #include "system.h"
 
-/* Özet tabloyu yazar. csv_path NULL değilse sonuçları CSV dosyasına
- * bir satır olarak ekler (deney karşılaştırmaları için). */
+// Tum threadler bittikten sonra cagrilir. Ozet tabloyu ekrana yazar;
+// csv_path NULL degilse sonuclari CSV dosyasina bir satir olarak ekler.
 void metrics_report(system_t *s, const char *config_path, const char *csv_path);
 
-#endif /* METRICS_H */
+#endif

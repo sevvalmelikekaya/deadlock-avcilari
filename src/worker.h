@@ -1,37 +1,31 @@
 /*
- * worker.h
- * ---------------------------------------------------------------------------
- * Üretici ve tüketici iş parçacıklarının giriş fonksiyonları ile ikisinin
- * ortak kullandığı yardımcılar.
- * ---------------------------------------------------------------------------
+ * worker.h - Uretici ve tuketici thread fonksiyonlari ile ortak yardimcilar
+ *
+ * producer.c ve consumer.c'deki thread fonksiyonlarinin bildirimleri ve
+ * ikisinin de kullandigi kucuk yardimci fonksiyonlar (worker.c) burada.
  */
 #ifndef WORKER_H
 #define WORKER_H
 
 #include "system.h"
 
-/* pthread_create ile başlatılan giriş noktaları (arg: thread_ctx_t*) */
-void *producer_main(void *arg);   /* producer.c */
-void *consumer_main(void *arg);   /* consumer.c */
+/* pthread_create ile baslatilan giris noktalari (arg: thread_ctx_t*) */
+void  *producer_main(void *arg);   /* producer.c */
+void  *consumer_main(void *arg);   /* consumer.c */
 
-/* --- ortak yardımcılar (worker.c) --- */
+/* Thread baslarken / biterken cagrilir (durum guncelleme, CPU olcumu) */
+void   worker_begin(thread_ctx_t *t);
+void   worker_end(thread_ctx_t *t);
 
-/* İş parçacığı başlarken çağrılır: durum ve log */
-void worker_begin(thread_ctx_t *t);
+/* Bir bekleme -1 ile dondugunde cagrilir. Cagirmadan once tutulan tum
+ * kilitler birakilmis olmalidir.
+ * Kurban secildiyse 1 doner (devam et), program bitiyorsa 0 doner (cik) */
+int    worker_handle_abort(thread_ctx_t *t, const char *what);
 
-/* İş parçacığı biterken çağrılır: CPU zamanı ölçümü, durum = DONE */
-void worker_end(thread_ctx_t *t);
+/* ms kadar uyur (uretim araligi / hesaplama simulasyonu) */
+void   worker_sleep(thread_ctx_t *t, int ms);
 
-/* Bir işlem iptal edildiğinde (beklemeden -1 döndüğünde) çağrılır.
- * Çağırmadan ÖNCE tutulan tüm kilitler bırakılmış olmalıdır.
- * Dönüş: 1 -> döngüye devam et (kurban seçilmişti, geri alındı)
- *        0 -> program bitiyor, döngüden çık */
-int  worker_handle_abort(thread_ctx_t *t, const char *what);
-
-/* Uyuma (üretim aralığı / hesaplama simülasyonu). Durumu SLEEPING yapar. */
-void worker_sleep(thread_ctx_t *t, int ms);
-
-/* Yeni benzersiz öğe oluşturur */
+/* Benzersiz numarali yeni bir oge olusturur */
 item_t worker_new_item(thread_ctx_t *t, int value);
 
-#endif /* WORKER_H */
+#endif

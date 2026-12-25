@@ -1,18 +1,10 @@
-/*
- * config.c
- * ---------------------------------------------------------------------------
- * Yapılandırma dosyası ayrıştırıcısının gerçekleştirimi.
- *
- * Ayrıştırma iki aşamada yapılır:
- *   1) Satır satır okuma: her satır yorumlardan ve boşluklardan temizlenir,
- *      biçimine göre (tampon, süre, bağlantı, zamanlama, seçenek) işlenir.
- *      Bağlantılardaki tampon adları bu aşamada yalnızca METİN olarak
- *      saklanır; çünkü bir tampon tanımlanmadan önce kullanılmış olabilir.
- *   2) Çözümleme ve doğrulama: tampon adları indekslere çevrilir, her iş
- *      parçacığının gerekli bilgileri (bağlantı, zamanlama) olup olmadığı
- *      kontrol edilir.
- * ---------------------------------------------------------------------------
- */
+// config.c - Yapilandirma dosyasini satir satir okur ve dogrular.
+// Ilk asamada tampon adlari metin olarak tutulur, ikinci asamada indekslere
+// cevrilir (boylece tampon tanimlanmadan once kullanilmissa da sorun cikmaz).
+//
+// Hatali bir satir oldugunda program satir numarasiyla birlikte hata verir
+// (ornegin tanimsiz tampon, eksik zamanlama, 3'ten az thread).
+
 #include "config.h"
 #include "utils.h"
 
@@ -21,17 +13,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Bir satirin en fazla uzunlugu
 #define LINE_LEN 256
 
-/* 1. aşamada bağlantıların tampon adlarını geçici olarak tutan yapı */
+// 1. asamada thread baglantilarindaki tampon ADLARINI gecici tutar.
+// Tampon dosyada daha sonra tanimlanmis olabilecegi icin indekse
+// hemen cevrilmez, 2. asamada (resolve_and_validate) cevrilir.
 typedef struct {
     char in_name[NAME_LEN];
     char out_name[NAME_LEN];
 } pending_links_t;
 
-/* ---------- küçük yardımcılar ---------- */
-
-/* Satırdaki yorumu ("//" veya "#") kaldırır ve tüm boşlukları siler. */
+// Satirdaki yorumlari (// veya #) ve tum bosluklari temizler
 static void clean_line(char *s)
 {
     char *c = strstr(s, "//");
@@ -39,14 +32,16 @@ static void clean_line(char *s)
     c = strchr(s, '#');
     if (c) *c = '\0';
 
-    char *w = s;                       /* yazma işaretçisi */
-    for (char *r = s; *r; r++)
+    char *w = s;
+    for (char *r = s; *r; r++) {
         if (!isspace((unsigned char)*r))
             *w++ = *r;
+    }
     *w = '\0';
 }
 
-/* Metin, pozitif bir tamsayı mı? Değilse -1 döner. */
+// Metin pozitif bir tamsayi mi? Oyleyse sayiyi, degilse -1 dondurur.
+// atoi yerine bunu kullandik cunku atoi "12abc" gibi hatali girisi fark etmez.
 static int parse_uint(const char *s)
 {
     if (!*s) return -1;
@@ -54,66 +49,81 @@ static int parse_uint(const char *s)
     for (const char *p = s; *p; p++) {
         if (!isdigit((unsigned char)*p)) return -1;
         v = v * 10 + (*p - '0');
-        if (v > 1000000000L) return -1;     /* taşma koruması */
+        // cok buyuk sayilarda tasmayi onle
+        if (v > 1000000000L) return -1;
     }
     return (int)v;
 }
 
-/* Geçerli bir ad mı? (harf/rakam/_ ve harf ile başlar) */
+// Gecerli bir ad mi? Harfle baslamali, harf/rakam/_ icermeli
 static int valid_name(const char *s)
 {
     size_t n = strlen(s);
-    if (n == 0 || n >= NAME_LEN || !isalpha((unsigned char)s[0])) return 0;
-    for (size_t i = 0; i < n; i++)
-        if (!isalnum((unsigned char)s[i]) && s[i] != '_') return 0;
+    if (n == 0 || n >= NAME_LEN || !isalpha((unsigned char)s[0]))
+        return 0;
+    for (size_t i = 0; i < n; i++) {
+        if (!isalnum((unsigned char)s[i]) && s[i] != '_')
+            return 0;
+    }
     return 1;
 }
 
-/* Ad bir iş parçacığı kimliği mi? Kural: 'P' veya 'C' + en az bir rakam.
- * Dönüş: 'P', 'C' veya 0 (iş parçacığı değil -> tampon adıdır). */
+// P1, C2 gibi is parcacigi isimlerini ayirt eder; degilse 0 doner
 static char thread_kind(const char *s)
 {
     if ((s[0] == 'P' || s[0] == 'C') && s[1] != '\0') {
-        for (const char *p = s + 1; *p; p++)
-            if (!isdigit((unsigned char)*p)) return 0;
+        for (const char *p = s + 1; *p; p++) {
+            if (!isdigit((unsigned char)*p))
+                return 0;
+        }
         return s[0];
     }
     return 0;
 }
 
+// Adi verilen tamponun indeksini bulur, yoksa -1
 static int find_buffer(const config_t *cfg, const char *name)
 {
-    for (int i = 0; i < cfg->n_buffers; i++)
-        if (strcmp(cfg->buffers[i].name, name) == 0) return i;
+    for (int i = 0; i < cfg->n_buffers; i++) {
+        if (strcmp(cfg->buffers[i].name, name) == 0)
+            return i;
+    }
     return -1;
 }
 
-/* Adı verilen iş parçacığını bulur; yoksa oluşturur. Hata: -1 */
+// Is parcacigini bulur, yoksa listeye ekler
 static int get_thread(config_t *cfg, pending_links_t *pl,
                       const char *name, int line)
 {
-    for (int i = 0; i < cfg->n_threads; i++)
-        if (strcmp(cfg->threads[i].name, name) == 0) return i;
+    for (int i = 0; i < cfg->n_threads; i++) {
+        if (strcmp(cfg->threads[i].name, name) == 0)
+            return i;
+    }
 
     if (cfg->n_threads >= MAX_THREADS) {
         fprintf(stderr, "satır %d: en fazla %d iş parçacığı desteklenir\n",
                 line, MAX_THREADS);
         return -1;
     }
+
     int i = cfg->n_threads++;
     thread_spec_t *t = &cfg->threads[i];
     memset(t, 0, sizeof(*t));
     snprintf(t->name, NAME_LEN, "%s", name);
-    t->role    = (name[0] == 'P') ? ROLE_PRODUCER : ROLE_CONSUMER;
-    t->in_buf  = -1;
-    t->out_buf = -1;
-    t->period_ms = -1;                 /* -1: henüz belirtilmedi */
-    t->line    = line;
-    pl[i].in_name[0] = pl[i].out_name[0] = '\0';
+    t->role      = (name[0] == 'P') ? ROLE_PRODUCER : ROLE_CONSUMER;
+    t->in_buf    = -1;
+    t->out_buf   = -1;
+    // -1: zamanlama henuz yazilmadi (sonra kontrol edilecek)
+    t->period_ms = -1;
+    t->line      = line;
+    // Bu thread'in baglantilari henuz okunmadi
+    pl[i].in_name[0]  = '\0';
+    pl[i].out_name[0] = '\0';
     return i;
 }
 
-/* Bir bağlantıda tampon adını kaydeder (aynı alan iki kez yazılamaz). */
+// Baglantidaki tampon adini kaydeder. Her thread'in en fazla bir giris
+// ve bir cikis tamponu olabilir; ikinci farkli tampon yazilirsa hata verir.
 static int set_link(char *slot, const char *buf, const char *who,
                     const char *what, int line)
 {
@@ -127,91 +137,121 @@ static int set_link(char *slot, const char *buf, const char *who,
     return 0;
 }
 
-/* ---------- satır türlerine göre işleyiciler ---------- */
-
-/* "X>Y" veya "X>Cn>Y" biçimindeki bağlantı satırı */
+// Pn>X, X>Cn veya X>Cn>Y satirlarini isler
 static int parse_link(config_t *cfg, pending_links_t *pl, char *s, int line)
 {
     char *parts[4];
     int   n = 0;
     char *save = NULL;
+
+    // Satiri '>' isaretlerinden parcala: "B>C3>A" -> ["B","C3","A"]
+    // strtok_r, strtok'un thread-safe surumudur
     for (char *tok = strtok_r(s, ">", &save); tok && n < 4;
          tok = strtok_r(NULL, ">", &save))
         parts[n++] = tok;
 
-    for (int i = 0; i < n; i++)
+    for (int i = 0; i < n; i++) {
         if (!valid_name(parts[i])) {
             fprintf(stderr, "satır %d: geçersiz ad '%s'\n", line, parts[i]);
             return -1;
         }
+    }
 
+    // Pn>X : uretici X tamponuna uretir
     if (n == 2 && thread_kind(parts[0]) == 'P' && !thread_kind(parts[1])) {
-        /* Pn>X : üretici X'e üretir */
         int ti = get_thread(cfg, pl, parts[0], line);
         if (ti < 0) return -1;
         return set_link(pl[ti].out_name, parts[1], parts[0], "çıkış", line);
     }
+    // X>Cn : tuketici X tamponundan tuketir
     if (n == 2 && !thread_kind(parts[0]) && thread_kind(parts[1]) == 'C') {
-        /* X>Cn : tüketici X'ten tüketir */
         int ti = get_thread(cfg, pl, parts[1], line);
         if (ti < 0) return -1;
         return set_link(pl[ti].in_name, parts[0], parts[1], "giriş", line);
     }
+    // X>Cn>Y : tuketici X'ten alir, isler ve Y'ye uretir (donusturucu)
     if (n == 3 && !thread_kind(parts[0]) && thread_kind(parts[1]) == 'C' &&
         !thread_kind(parts[2])) {
-        /* X>Cn>Y : tüketici X'ten alır, Y'ye üretir (dönüştürücü) */
         int ti = get_thread(cfg, pl, parts[1], line);
         if (ti < 0) return -1;
         if (set_link(pl[ti].in_name, parts[0], parts[1], "giriş", line) < 0)
             return -1;
         return set_link(pl[ti].out_name, parts[2], parts[1], "çıkış", line);
     }
+
     fprintf(stderr, "satır %d: bağlantı biçimi anlaşılamadı. Beklenen: "
             "Pn>X, X>Cn veya X>Cn>Y\n", line);
     return -1;
 }
 
-/* "anahtar:değer" biçimindeki satır (t, zamanlama veya seçenek) */
+// anahtar:deger satirlarini isler (t, zamanlamalar ve istege bagli ayarlar)
 static int parse_keyvalue(config_t *cfg, pending_links_t *pl, char *s, int line)
 {
+    // "P1:2" -> anahtar "P1", deger "2"
     char *colon = strchr(s, ':');
     *colon = '\0';
     const char *key = s;
     const char *val = colon + 1;
 
+    // t:20 -> calisma suresi (saniye)
     if (strcmp(key, "t") == 0) {
         int v = parse_uint(val);
-        if (v <= 0) { fprintf(stderr, "satır %d: t pozitif tamsayı olmalı\n", line); return -1; }
+        if (v <= 0) {
+            fprintf(stderr, "satır %d: t pozitif tamsayı olmalı\n", line);
+            return -1;
+        }
         cfg->duration_s = v;
         return 0;
     }
+    // mode: kilit alma yontemi (ek secenek, bkz. config.h)
     if (strcmp(key, "mode") == 0) {
-        if (strcmp(val, "nested") == 0)       { cfg->nested = 1; cfg->ordered = 0; }
-        else if (strcmp(val, "ordered") == 0) { cfg->nested = 1; cfg->ordered = 1; }
-        else if (strcmp(val, "safe") == 0)    { cfg->nested = 0; cfg->ordered = 0; }
-        else { fprintf(stderr, "satır %d: mode 'safe', 'nested' veya 'ordered' olmalı\n", line); return -1; }
+        if (strcmp(val, "nested") == 0) {
+            cfg->nested = 1;
+            cfg->ordered = 0;
+        } else if (strcmp(val, "ordered") == 0) {
+            cfg->nested = 1;
+            cfg->ordered = 1;
+        } else if (strcmp(val, "safe") == 0) {
+            cfg->nested = 0;
+            cfg->ordered = 0;
+        } else {
+            fprintf(stderr, "satır %d: mode 'safe', 'nested' veya 'ordered' olmalı\n", line);
+            return -1;
+        }
         return 0;
     }
+    // hold: nested modda iki kilit arasinda beklenecek sure (ms)
     if (strcmp(key, "hold") == 0) {
         int v = parse_uint(val);
-        if (v < 0) { fprintf(stderr, "satır %d: hold negatif olmayan tamsayı olmalı\n", line); return -1; }
+        if (v < 0) {
+            fprintf(stderr, "satır %d: hold negatif olmayan tamsayı olmalı\n", line);
+            return -1;
+        }
         cfg->hold_ms = v;
         return 0;
     }
+    // recover: kilitlenme olunca kurban secilip cozulsun mu
     if (strcmp(key, "recover") == 0) {
-        if (strcmp(val, "on") == 0)        cfg->recover = 1;
-        else if (strcmp(val, "off") == 0)  cfg->recover = 0;
-        else { fprintf(stderr, "satır %d: recover 'on' veya 'off' olmalı\n", line); return -1; }
+        if (strcmp(val, "on") == 0)       cfg->recover = 1;
+        else if (strcmp(val, "off") == 0) cfg->recover = 0;
+        else {
+            fprintf(stderr, "satır %d: recover 'on' veya 'off' olmalı\n", line);
+            return -1;
+        }
         return 0;
     }
+    // seed: rastgele sayi baslangic degeri
     if (strcmp(key, "seed") == 0) {
         int v = parse_uint(val);
-        if (v < 0) { fprintf(stderr, "satır %d: seed tamsayı olmalı\n", line); return -1; }
+        if (v < 0) {
+            fprintf(stderr, "satır %d: seed tamsayı olmalı\n", line);
+            return -1;
+        }
         cfg->seed = (unsigned)v;
         return 0;
     }
+    // P1:2 veya C1:2 -> thread'in zamanlamasi (ms)
     if (thread_kind(key)) {
-        /* Pn:ms veya Cn:ms -> zamanlama */
         int v = parse_uint(val);
         if (v <= 0) {
             fprintf(stderr, "satır %d: %s için süre pozitif tamsayı (ms) olmalı\n", line, key);
@@ -222,13 +262,15 @@ static int parse_keyvalue(config_t *cfg, pending_links_t *pl, char *s, int line)
         cfg->threads[ti].period_ms = v;
         return 0;
     }
+
     fprintf(stderr, "satır %d: bilinmeyen anahtar '%s'\n", line, key);
     return -1;
 }
 
-/* "X[n]" biçimindeki tampon tanımı */
+// A[22] gibi tampon tanimini okur
 static int parse_buffer(config_t *cfg, char *s, int line)
 {
+    // "A[22]" -> ad "A", kapasite 22
     char *lb = strchr(s, '[');
     char *rb = strchr(s, ']');
     if (!rb || rb < lb || rb[1] != '\0') {
@@ -237,18 +279,23 @@ static int parse_buffer(config_t *cfg, char *s, int line)
     }
     *lb = '\0';
     *rb = '\0';
+
+    // Tampon adi P1/C1 gibi olamaz, bu adlar threadlere ayrildi
     if (!valid_name(s) || thread_kind(s)) {
         fprintf(stderr, "satır %d: geçersiz tampon adı '%s' (Pn/Cn biçimi "
                 "iş parçacıklarına ayrılmıştır)\n", line, s);
         return -1;
     }
+
     int cap = parse_uint(lb + 1);
     if (cap <= 0) {
         fprintf(stderr, "satır %d: tampon boyutu pozitif tamsayı olmalı\n", line);
         return -1;
     }
+
+    // Ayni tampon iki kez tanimlanmissa son boyutu kullan ve uyar
     int bi = find_buffer(cfg, s);
-    if (bi >= 0) {                 /* aynı tampon tekrar tanımlanırsa uyar */
+    if (bi >= 0) {
         fprintf(stderr, "satır %d: '%s' tamponu yeniden tanımlandı, yeni boyut %d\n",
                 line, s, cap);
         cfg->buffers[bi].capacity = cap;
@@ -258,18 +305,19 @@ static int parse_buffer(config_t *cfg, char *s, int line)
         fprintf(stderr, "satır %d: en fazla %d tampon desteklenir\n", line, MAX_BUFFERS);
         return -1;
     }
+
     bi = cfg->n_buffers++;
     snprintf(cfg->buffers[bi].name, NAME_LEN, "%.*s", NAME_LEN - 1, s);
     cfg->buffers[bi].capacity = cap;
     return 0;
 }
 
-/* ---------- 2. aşama: çözümleme ve doğrulama ---------- */
-
+// 2. asama: tampon adlarini indekse cevirip eksikleri kontrol et
 static int resolve_and_validate(config_t *cfg, pending_links_t *pl)
 {
     int errors = 0;
 
+    // t yazilmadiysa varsayilan sure
     if (cfg->duration_s <= 0) {
         fprintf(stderr, "uyarı: 't:' satırı yok, varsayılan 20 sn kullanılacak\n");
         cfg->duration_s = 20;
@@ -278,6 +326,7 @@ static int resolve_and_validate(config_t *cfg, pending_links_t *pl)
         fprintf(stderr, "hata: en az bir tampon tanımlanmalı (ör. A[10])\n");
         errors++;
     }
+    // Odevde yapilandirmada en az 3 thread olmasi isteniyor
     if (cfg->n_threads < 3) {
         fprintf(stderr, "hata: yapılandırmada en az 3 iş parçacığı olmalı (bulunan: %d)\n",
                 cfg->n_threads);
@@ -287,7 +336,7 @@ static int resolve_and_validate(config_t *cfg, pending_links_t *pl)
     for (int i = 0; i < cfg->n_threads; i++) {
         thread_spec_t *t = &cfg->threads[i];
 
-        /* Tampon adlarını indekse çevir */
+        // Tampon adlarini indekse cevir, tanimsizsa hata
         if (pl[i].in_name[0]) {
             t->in_buf = find_buffer(cfg, pl[i].in_name);
             if (t->in_buf < 0) {
@@ -305,7 +354,8 @@ static int resolve_and_validate(config_t *cfg, pending_links_t *pl)
             }
         }
 
-        /* Rol kuralları */
+        // Rol kurallari: uretici cikissiz, tuketici girissiz olamaz,
+        // her thread'in zamanlamasi olmali
         if (t->role == ROLE_PRODUCER && !pl[i].out_name[0]) {
             fprintf(stderr, "hata: üretici %s için çıkış tamponu yok (ör. %s>A)\n",
                     t->name, t->name);
@@ -322,7 +372,7 @@ static int resolve_and_validate(config_t *cfg, pending_links_t *pl)
         }
     }
 
-    /* Hiç üreticisi veya tüketicisi olmayan tamponlar için uyarı */
+    // Ureticisi veya tuketicisi olmayan tamponlar icin uyari ver
     for (int b = 0; b < cfg->n_buffers; b++) {
         int adders = 0, removers = 0;
         for (int i = 0; i < cfg->n_threads; i++) {
@@ -339,8 +389,8 @@ static int resolve_and_validate(config_t *cfg, pending_links_t *pl)
     return errors ? -1 : 0;
 }
 
-/* ---------- dış arayüz ---------- */
-
+// Dosyayi okuyup cfg yapisini doldurur. Basarida 0, hatada -1 doner.
+// Hatali satirlar satir numarasiyla birlikte ekrana yazilir.
 int config_load(const char *path, config_t *cfg)
 {
     FILE *f = fopen(path, "r");
@@ -350,22 +400,27 @@ int config_load(const char *path, config_t *cfg)
     }
 
     memset(cfg, 0, sizeof(*cfg));
-    cfg->recover = 1;           /* varsayılan: kilitlenmeyi çöz */
+    // Varsayilan degerler: kurtarma acik, sabit rastgele baslangic
+    cfg->recover = 1;
     cfg->seed    = 12345u;
 
     pending_links_t pl[MAX_THREADS];
-    char  line[LINE_LEN];
-    int   lineno = 0, errors = 0;
+    char line[LINE_LEN];
+    int  lineno = 0, errors = 0;
 
+    // 1. asama: dosyayi satir satir oku, satir turune gore isle
     while (fgets(line, sizeof(line), f)) {
         lineno++;
         clean_line(line);
-        if (line[0] == '\0') continue;          /* boş veya yorum satırı */
+        // bos satir veya sadece yorum
+        if (line[0] == '\0')
+            continue;
 
         int rc;
-        if (strchr(line, '['))       rc = parse_buffer(cfg, line, lineno);
-        else if (strchr(line, '>'))  rc = parse_link(cfg, pl, line, lineno);
-        else if (strchr(line, ':'))  rc = parse_keyvalue(cfg, pl, line, lineno);
+        // Satir turunu icerdigi isarete gore anla: [ tampon, > baglanti, : ayar
+        if (strchr(line, '['))      rc = parse_buffer(cfg, line, lineno);
+        else if (strchr(line, '>')) rc = parse_link(cfg, pl, line, lineno);
+        else if (strchr(line, ':')) rc = parse_keyvalue(cfg, pl, line, lineno);
         else {
             fprintf(stderr, "satır %d: anlaşılamayan satır '%s'\n", lineno, line);
             rc = -1;
@@ -374,20 +429,24 @@ int config_load(const char *path, config_t *cfg)
     }
     fclose(f);
 
+    // Hata varsa programi calistirma
     if (errors) {
         fprintf(stderr, "%s: %d satırda hata bulundu\n", path, errors);
         return -1;
     }
+    // 2. asama: adlari cozumle ve eksikleri kontrol et
     return resolve_and_validate(cfg, pl);
 }
 
+// Okunan yapilandirmayi program basinda ekrana yazar (kontrol icin)
 void config_print(const config_t *cfg)
 {
     log_raw("---------------- YAPILANDIRMA ----------------\n");
     log_raw("Süre: %d sn | Kilit modu: %s", cfg->duration_s,
             cfg->ordered ? "ordered (iç içe, sabit global sıra)"
             : cfg->nested ? "nested (iç içe, zıt sıralı)" : "safe (iç içe kilit yok)");
-    if (cfg->nested) log_raw(" | hold: %d ms", cfg->hold_ms);
+    if (cfg->nested)
+        log_raw(" | hold: %d ms", cfg->hold_ms);
     log_raw(" | Kurtarma: %s\n", cfg->recover ? "açık" : "kapalı");
 
     log_raw("Tamponlar:");

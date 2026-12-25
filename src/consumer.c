@@ -1,41 +1,33 @@
 /*
- * consumer.c
- * ---------------------------------------------------------------------------
- * Tüketici iş parçacığı. İki çeşidi vardır:
+ * consumer.c - Tuketici ve donusturucu is parcacigi.
  *
- *   a) Saf tüketici (ör. A>C1): tampondan alır, period_ms kadar hesaplama
- *      simüle eder (sleep).
+ * Iki cesit tuketici var:
+ *   - Saf tuketici (ornek A>C1): tampondan oge alir, period_ms kadar
+ *     hesaplama yapiyormus gibi bekler. Alinan oge sistemden cikar.
+ *   - Donusturucu tuketici (ornek B>C3>A): giris tamponundan alir, degeri
+ *     isler ve sonucu cikis tamponuna ekler.
  *
- *   b) Dönüştürücü tüketici (ör. B>C3>A): giriş tamponundan alır, işler ve
- *      sonucu çıkış tamponuna ekler. İki farklı kilit stratejisi vardır:
+ * Donusturuculer (X>Cn>Y) icin uc kilit modu var:
+ *   safe    : once giris tamponundan alip kilidi birakir, sonra cikisi kilitler
+ *   nested  : giris kilidini tutarken cikis kilidini ister (zit sirada deadlock olusur)
+ *   ordered : iki kilidi de hep ayni tampon sirasinda alir; kosul saglanmazsa
+ *             iki kilidi de birakip tekrar dener
  *
- *      SAFE (varsayılan): Kilitler hiçbir zaman iç içe tutulmaz.
- *          kilit(giriş) -> al -> bırak(giriş) -> işle -> kilit(çıkış) -> ekle
- *          -> bırak(çıkış).
- *          Aynı anda tek kilit tutulduğu için "tut ve bekle" (hold & wait)
- *          koşulu oluşmaz; kilit kaynaklı kilitlenme imkansızdır.
- *
- *      NESTED (mode:nested): Aktarım atomik yapılır; giriş kilidi
- *          tutulurken çıkış kilidi istenir.
- *          kilit(giriş) -> [hold] -> kilit(çıkış) -> al+ekle -> bırak ikisini.
- *          A>Cx>B kilitleri A,B sırasıyla; B>Cy>A ise B,A sırasıyla alır.
- *          ZIT SIRA -> döngüsel bekleme -> kilitlenme (Deney 3 ve 5b).
- *
- *      ORDERED (mode:ordered): NESTED ile aynı atomik aktarım, ancak iki kilit
- *          her zaman tampon indeksi sırasıyla (A, sonra B) alınır (kaynak
- *          sıralaması) VE iki kilit tutulurken koşul değişkeninde beklenmez
- *          (giriş boş / çıkış doluysa iki kilit de bırakılıp yeniden denenir).
- *          Böylece döngüsel bekleme ve tut-ve-bekle koşulları ortadan kalkar.
- * ---------------------------------------------------------------------------
+ * Kilitlenmenin 4 kosulu (Coffman) ile iliskisi:
+ *   safe    -> ayni anda tek kilit tutuldugu icin "tut ve bekle" yok, kilitlenme olmaz
+ *   nested  -> A>B once A sonra B'yi, B>A once B sonra A'yi alir: "dongusel bekleme"
+ *              olusabilir (Deney 3 ve 5b'de kilitlenmeyi bilerek boyle olusturduk)
+ *   ordered -> herkes ayni sirada aldigi icin dongusel bekleme olusamaz
  */
 #include "worker.h"
 #include "buffer.h"
 #include "utils.h"
 
-/* Alınan öğeye ait gecikme istatistiğini işler ve tüketimi loglar */
+/* Alinan oge icin istatistikleri gunceller ve tuketimi loglar.
+ * lat: ogenin tampona girdigi andan alindigi ana kadar gecen sure. */
 static void record_consume(thread_ctx_t *t, buffer_t *in, const item_t *it)
 {
-    double lat = now_ms() - it->t_created;      /* tamponda bekleme süresi */
+    double lat = now_ms() - it->t_created;
     t->st.consumed++;
     t->st.latency_sum_ms += lat;
     t->st.latency_n++;
@@ -44,27 +36,28 @@ static void record_consume(thread_ctx_t *t, buffer_t *in, const item_t *it)
             atomic_load(&in->count), in->capacity, lat);
 }
 
-/* Dönüştürücünün yaptığı basit "işleme": değeri dönüştür, yeni öğe yap */
+/* Donusturucunun yaptigi basit "isleme": degeri degistirip yeni oge yapar */
 static item_t transform(thread_ctx_t *t, const item_t *src)
 {
     return worker_new_item(t, (src->value * 7 + 3) % 1000);
 }
 
-/* ------------------------------------------------------------------ */
-/* SAFE mod: iç içe kilit yok                                          */
-/* ------------------------------------------------------------------ */
+/* Safe mod ve saf tuketiciler icin ana dongu */
+/* Bu modda ayni anda HICBIR ZAMAN iki kilit tutulmaz:
+ *   kilit(giris) -> al -> birak(giris) -> isle -> kilit(cikis) -> ekle -> birak(cikis) */
 static void consumer_loop_safe(thread_ctx_t *t)
 {
     system_t *sys = t->sys;
     buffer_t *in  = &sys->buffers[t->in_buf];
-    buffer_t *out = t->out_buf >= 0 ? &sys->buffers[t->out_buf] : NULL;
+    buffer_t *out = t->out_buf >= 0 ? &sys->buffers[t->out_buf] : NULL;   /* saf tuketicide NULL */
 
     while (!atomic_load(&sys->stop)) {
-        /* --- 1) Giriş tamponundan al --- */
+        /* --- 1) Giris tamponundan oge al --- */
         if (buf_lock(in, t) < 0) {
             if (worker_handle_abort(t, "giriş kilidini beklerken")) continue;
             break;
         }
+        /* Tampon bossa veri gelene kadar bekle */
         if (buf_wait_not_empty(in, t) < 0) {
             buf_unlock(in, t);
             if (worker_handle_abort(t, "giriş boş beklerken")) continue;
@@ -72,27 +65,31 @@ static void consumer_loop_safe(thread_ctx_t *t)
         }
         item_t it = buf_get(in, t);
         record_consume(t, in, &it);
-        buf_unlock(in, t);
+        buf_unlock(in, t);   /* giris kilidini HEMEN birak */
 
-        /* --- 2) Hesaplamayı simüle et --- */
+        /* --- 2) Hesaplama suresini simule et --- */
         worker_sleep(t, t->period_ms);
 
-        if (!out) continue;          /* saf tüketici: iş bitti */
+        /* Saf tuketiciysek is bitti, sonraki ogeye gec */
+        if (!out)
+            continue;
 
-        /* --- 3) Dönüştür ve çıkış tamponuna ekle --- */
+        /* --- 3) Donusturucu: islenmis ogeyi cikis tamponuna ekle --- */
         item_t nw = transform(t, &it);
         if (buf_lock(out, t) < 0) {
-            if (!atomic_load(&sys->stop)) t->st.dropped++;   /* öğe kayboldu */
+            /* Elimizdeki oge kayboldu (sadece kurtarma durumunda sayilir) */
+            if (!atomic_load(&sys->stop)) t->st.dropped++;
             if (worker_handle_abort(t, "çıkış kilidini beklerken")) continue;
             break;
         }
+        /* Cikis tamponu doluysa yer acilana kadar bekle */
         if (buf_wait_not_full(out, t) < 0) {
             buf_unlock(out, t);
-            if (!atomic_load(&sys->stop)) t->st.dropped++;   /* öğe kayboldu */
+            if (!atomic_load(&sys->stop)) t->st.dropped++;
             if (worker_handle_abort(t, "çıkış dolu beklerken")) continue;
             break;
         }
-        nw.t_created = now_ms();
+        nw.t_created = now_ms();   /* tamponda bekleme suresi buradan olculur */
         buf_put(out, t, nw);
         t->st.produced++;
         log_msg(LOG_INFO, "%-4s ÜRETTİ   #%lu (#%lu işlendi, değer=%d) -> %s [%d/%d]",
@@ -102,65 +99,66 @@ static void consumer_loop_safe(thread_ctx_t *t)
     }
 }
 
-/* ------------------------------------------------------------------ */
-/* NESTED mod: giriş kilidi tutulurken çıkış kilidi istenir            */
-/* ------------------------------------------------------------------ */
+/* Nested ve ordered modlari (iki kilidi birlikte alir) */
+/* Aktarim atomik yapilir: iki kilit de alinmadan ogeye dokunulmaz.
+ * Boylece kurban secilip geri alma yapildiginda hic veri kaybolmaz. */
 static void consumer_loop_nested(thread_ctx_t *t)
 {
-    system_t *sys = t->sys;
-    buffer_t *in  = &sys->buffers[t->in_buf];
-    buffer_t *out = &sys->buffers[t->out_buf];
+    system_t *sys  = t->sys;
+    buffer_t *in   = &sys->buffers[t->in_buf];
+    buffer_t *out  = &sys->buffers[t->out_buf];
     int       hold = sys->cfg.hold_ms;
 
-    /* Kilit sırası:
-     *   nested  : önce giriş, sonra çıkış  -> yöne göre değişir (ZIT SIRA)
-     *   ordered : önce indeksi küçük olan  -> herkes için aynı (A önce B)
-     * Sabit global sıra, döngüsel bekleme koşulunu ortadan kaldırır. */
+    /* Kilit alma sirasi:
+     *   nested  : once giris, sonra cikis -> yone gore degisir (A>B: A,B  B>A: B,A)
+     *   ordered : once indeksi kucuk olan -> herkes icin ayni (once A, sonra B) */
     buffer_t *first = in, *second = out;
-    if (sys->cfg.ordered && out->idx < in->idx) { first = out; second = in; }
+    if (sys->cfg.ordered && out->idx < in->idx) {
+        first  = out;
+        second = in;
+    }
 
     while (!atomic_load(&sys->stop)) {
-        /* --- 1) İlk kilit --- */
+        /* --- 1) Ilk kilidi al --- */
         if (buf_lock(first, t) < 0) {
             if (worker_handle_abort(t, "1. kilidi beklerken")) continue;
             break;
         }
-        /* nested modda ilk kilit girişin kilididir: önce veri var mı bak */
+        /* Nested modda ilk kilit giris tamponunun kilididir: veri var mi bak */
         if (!sys->cfg.ordered && buf_wait_not_empty(in, t) < 0) {
             buf_unlock(first, t);
             if (worker_handle_abort(t, "giriş boş beklerken")) continue;
             break;
         }
 
-        /* İlk kilit elimizdeyken kısa bir süre bekle (hold). Bu, ikinci
-         * kilidi isteme anını geciktirerek zıt sıralı iş parçacığıyla
-         * çakışma olasılığını yapay olarak artırır. */
-        if (hold > 0) worker_sleep(t, hold);
+        /* Ilk kilit elimizdeyken biraz bekle (hold). Ikinci kilidi isteme anini
+         * geciktirerek zit sirali thread ile carpisma ihtimalini artirir. */
+        if (hold > 0)
+            worker_sleep(t, hold);
 
-        /* --- 2) İkinci kilit (TUT VE BEKLE!) --- */
+        /* --- 2) Ikinci kilidi al: TUT VE BEKLE burada olusur --- */
         if (buf_lock(second, t) < 0) {
-            buf_unlock(first, t);              /* geri al: ilk kilidi bırak */
+            buf_unlock(first, t);   /* geri al: ilk kilidi de birak */
             if (worker_handle_abort(t, "2. kilidi beklerken")) continue;
             break;
         }
-        /* ORDERED: iki kilit tutulurken koşul değişkeninde BEKLENMEZ.
-         * pthread_cond_wait yalnızca beklenen tamponun kilidini bırakır;
-         * diğer kilit elde kalır ve bu da bir "tut ve bekle" durumudur
-         * (ör. B tutulurken A'da yer beklemek). Kilit sıralaması bu tür
-         * döngüleri önleyemez. Bu yüzden koşul sağlanmıyorsa İKİ KİLİT DE
-         * bırakılır, kısa süre sonra yeniden denenir (ya hep ya hiç). */
+
+        /* Ordered modda iki kilit eldeyken kosul degiskeninde beklemiyoruz;
+         * yoksa diger kilit tutulurken yer/veri beklemek yine deadlock yapiyor. */
         if (sys->cfg.ordered && (buf_is_empty(in) || buf_is_full(out))) {
             log_msg(LOG_TRACE, "%-4s %s %s, kilitleri bırakıp yeniden deneyecek",
                     t->name, buf_is_empty(in) ? in->name : out->name,
                     buf_is_empty(in) ? "boş" : "dolu");
             buf_unlock(second, t);
             buf_unlock(first, t);
+            /* 1 ms bekleyip tekrar dene; bu sure de bekleme suresine sayilir */
             double w0 = now_ms();
             worker_sleep(t, 1);
-            t->st.cond_wait_ms += now_ms() - w0;   /* koşul beklemesi sayılır */
+            t->st.cond_wait_ms += now_ms() - w0;
             t->st.cond_waits++;
             continue;
         }
+        /* Nested modda: cikis doluysa bekle (giris kilidi hala elimizde!) */
         if (buf_wait_not_full(out, t) < 0) {
             buf_unlock(second, t);
             buf_unlock(first, t);
@@ -168,7 +166,7 @@ static void consumer_loop_nested(thread_ctx_t *t)
             break;
         }
 
-        /* --- 3) Atomik aktarım: iki kilit de elimizde --- */
+        /* --- 3) Atomik aktarim: iki kilit de elimizde --- */
         item_t it = buf_get(in, t);
         record_consume(t, in, &it);
         item_t nw = transform(t, &it);
@@ -178,15 +176,18 @@ static void consumer_loop_nested(thread_ctx_t *t)
                 t->name, nw.id, it.id, nw.value, out->name,
                 atomic_load(&out->count), out->capacity);
 
-        /* Kilitler alınış sırasının tersiyle bırakılır */
+        /* Kilitler alinis sirasinin tersiyle birakilir */
         buf_unlock(second, t);
         buf_unlock(first, t);
 
-        /* --- 4) Hesaplamayı simüle et --- */
+        /* --- 4) Hesaplama suresini simule et --- */
         worker_sleep(t, t->period_ms);
     }
 }
 
+/* pthread_create ile baslatilan tuketici fonksiyonu.
+ * Donusturucu ve nested/ordered mod secildiyse iki kilitli dongu,
+ * diger durumlarda safe dongu calisir. */
 void *consumer_main(void *arg)
 {
     thread_ctx_t *t = (thread_ctx_t *)arg;
