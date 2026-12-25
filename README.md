@@ -85,3 +85,10 @@ C1:2         // C1 her öğe için 2 ms hesaplama yapar
 | `deney4_darbogaz` | 4 üretici (50 ms), 10 tüketici (10 ms), A[5] |
 | `deney5_dongusel` | 2 üretici (100 ms), 10 tüketici, A↔B döngüsel bağımlılık |
 | `deney5b_dongusel_nested` | Deney 5, `mode:nested` |
+## Grup Üyeleri:
+| Ad Soyad | Öğrenci No | 
+|---|---|
+| Fatıma Çakır | B241210089 |
+| Beyza Kılınç | B241210381 |
+| Şevval Melike Kaya | B241210087 |
+
