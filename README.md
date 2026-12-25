@@ -1,5 +1,7 @@
 # Çoklu İş Parçacıklı Üretici–Tüketici Sistemi ve Kilitlenme Dedektörü
 
+**Grup:** Deadlock Avcıları  
+**GitHub deposu:** https://github.com/sevvalmelikekaya/deadlock-avcilari
 Sakarya Üniversitesi – Bilgisayar Mühendisliği – İşletim Sistemleri Dersi Projesi (2026–2027 Güz)
 
 Bu projede, üretici ve tüketici iş parçacıkları paylaşılan sınırlı tamponlar (bounded buffer) üzerinde eşzamanlı çalışır. Senkronizasyon POSIX **mutex** ve **koşul değişkenleri** ile yapılır. Ayrı bir **dedektör** iş parçacığı kilitlenmeleri (deadlock) çalışma anında tespit eder, Bekleme Grafiği ve Kaynak Tahsis Grafiği üzerinden raporlar ve isteğe bağlı olarak kurban seçip kilitlenmeyi çözer.
